@@ -5,12 +5,14 @@ from dmpworks.opensearch.roles import (
     setup_apollo_server_role,
     setup_aws_batch_role,
     setup_principal,
+    setup_works_reader_role,
     upsert_role,
     upsert_role_mapping,
 )
 
 BATCH_ARN = "arn:aws:iam::123456789012:role/dmpworks-dev-batch-job-role"
 APOLLO_ARN = "arn:aws:iam::123456789012:role/dmpworks-dev-ecs-apollo-EcsTaskRole-abc123"
+CLIENT_ARN = "arn:aws:iam::123456789012:role/fairstation-dev-app-MatchingTaskRole-abc123"
 SSO_ARN = "arn:aws:iam::123456789012:role/aws-reserved/sso.amazonaws.com/us-west-2/AWSReservedSSO_profile_abc123"
 
 
@@ -121,6 +123,50 @@ class TestSetupApolloServerRole:
 
         role_body = mock_client.transport.perform_request.call_args_list[0].kwargs["body"]
         assert "works-staging" in role_body["index_permissions"][0]["index_patterns"]
+
+
+class TestSetupWorksReaderRole:
+    def test_upserts_named_role_and_mapping_with_default_index(self, mock_client):
+        setup_works_reader_role(client=mock_client, role_name="fairstation_matching", backend_roles=[CLIENT_ARN])
+
+        calls = mock_client.transport.perform_request.call_args_list
+        assert len(calls) == 2
+
+        role_call = calls[0]
+        assert role_call.args[0] == "PUT"
+        assert role_call.args[1] == "/_plugins/_security/api/roles/fairstation_matching"
+        assert role_call.kwargs["body"] == {
+            "cluster_permissions": [
+                "indices:data/read/msearch",
+                "indices:data/read/scroll",
+                "indices:data/read/scroll/clear",
+            ],
+            "index_permissions": [
+                {
+                    "index_patterns": ["works-index"],
+                    "allowed_actions": ["read"],
+                }
+            ],
+        }
+
+        mapping_call = calls[1]
+        assert mapping_call.args[0] == "PUT"
+        assert mapping_call.args[1] == "/_plugins/_security/api/rolesmapping/fairstation_matching"
+        assert mapping_call.kwargs["body"] == {"backend_roles": [CLIENT_ARN]}
+
+    @pytest.mark.parametrize("role_name", ["all_access", "security_manager", "aws_batch", "apollo_server"])
+    def test_rejects_reserved_role_names(self, mock_client, role_name):
+        with pytest.raises(ValueError, match=role_name):
+            setup_works_reader_role(client=mock_client, role_name=role_name, backend_roles=[CLIENT_ARN])
+
+        mock_client.transport.perform_request.assert_not_called()
+
+    @pytest.mark.parametrize("role_name", ["x/../aws_batch", "apollo_server/", "fairstation matching", ""])
+    def test_rejects_invalid_role_names(self, mock_client, role_name):
+        with pytest.raises(ValueError, match="role name"):
+            setup_works_reader_role(client=mock_client, role_name=role_name, backend_roles=[CLIENT_ARN])
+
+        mock_client.transport.perform_request.assert_not_called()
 
 
 class TestSetupPrincipal:

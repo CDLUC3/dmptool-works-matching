@@ -193,6 +193,14 @@ dmpworks opensearch roles apollo-server --client-config.port 8080 \
   "arn:aws:iam::<account_id>:role/dmp-tool-<env>-ecs-apollo-EcsTaskRole-<id>"
 ```
 
+**Create a read-only works index role for another service and map its task role**
+(each service gets its own role, e.g. `fairstation_matching`):
+
+```bash
+dmpworks opensearch roles works-reader --client-config.port 8080 fairstation_matching \
+  "arn:aws:iam::<account_id>:role/<client-task-role>"
+```
+
 Each command replaces the role definition and mapping in full, so re-running
 after an ARN change or permission update is safe.
 
