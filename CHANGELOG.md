@@ -1,5 +1,8 @@
 # dmptool-works-matching change log
 
+## 2026-12-18
+- Added the `dmpworks opensearch roles works-reader` command, which creates a read-only works index role for another service and maps its IAM role
+
 ## 2026-11-04
 - Fix issue where we were referencing the `latest` tag when we should be using `dmpworks-latest`
 - Update Dockerfiles to run dnf clean and update
